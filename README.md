@@ -1,6 +1,6 @@
 # Prompt Redactor
 
-CIS*6550 project prototype for *Redaction or Pseudonymization? A Privacy–Utility Evaluation of Prompt Sanitization for Generative AI*. A local web app that **warns** when a GenAI prompt contains personal information, lets the user **review** what was found, and then transforms it before the prompt is pasted into ChatGPT, Gemini or Copilot. The project compares two methods:
+CIS*6550 (University of Guelph, Fall 2026) project by Deborah Essien, Derick Akoto Brown and Olaleye Oluwatimilehin, for *Redaction or Pseudonymization? A Privacy–Utility Evaluation of Prompt Sanitization for Generative AI*. A local web app that **warns** when a GenAI prompt contains personal information, lets the user **review** what was found, and then transforms it before the prompt is pasted into ChatGPT, Gemini or Copilot. The project compares two methods:
 
 | Method | What the AI sees | Restorable? |
 |---|---|---|
@@ -55,30 +55,37 @@ python -m pytest -q                             # unit tests
 python eval/generate.py --n 400 --seed 6550     # synthetic labelled test set
 python eval/evaluate.py                         # DETECTION: rules vs NER vs hybrid
 python eval/compare_methods.py                  # PRIVACY: what each method leaks and reveals
-python eval/utility.py --n 60                   # UTILITY: AI answers, similarity + blind ratings (needs Ollama)
+python eval/utility.py --n 60 --model llama3.2:latest   # UTILITY: AI answers, similarity + blind ratings (needs Ollama)
+```
+
+### Held-out check
+
+`eval/generate_heldout.py` builds a second test set from 26 new templates written after the detector was finished (chat-style messages, lists, mailing labels, transcripts). The detector was not changed after seeing it.
+
+```bash
+python eval/generate_heldout.py --n 200 --seed 2026
+python eval/evaluate.py --data eval/data/heldout_set.jsonl --out eval/results/heldout
 ```
 
 Results go to `eval/results/`.
 
 ### Utility test
 
-This uses a local model through [Ollama](https://ollama.com). Original prompts are sent only because the dataset is synthetic.
+This uses a local model through [Ollama](https://ollama.com). The report's results used Llama 3.2 (3B); any model Ollama lists works, for example `llama3.1:8b`. Original prompts are sent only because the dataset is synthetic.
 
 ```bash
-ollama pull llama3.1:8b
+ollama pull llama3.2
 pip install -r requirements-eval.txt            # sentence-transformers, bert-score
-python eval/utility.py --n 60 --model llama3.1:8b
+python eval/utility.py --n 60 --model llama3.2:latest
 ```
 
 For each sampled prompt (an equal number per prompt type), the model answers the original, redacted and pseudonymized versions. The script then measures how similar each answer is to the answer to the original. Pseudonymized answers are scored after the real details are put back. Results are broken down by prompt type, by entity type, and by prompts with two or more people (`utility_report.md`). The script also writes a shuffled, blind `ratings.csv` for rubric ratings on a subset (`eval/RUBRIC.md`). After rating, run `python eval/utility.py --score`. Use `--similarity bertscore` for BERTScore, `--detections gold` to isolate the method from detection errors, and `--methods redact pseudonymize surrogate` to add the extra condition.
 
-## User evaluation (study mode)
+## User evaluation
 
-Added after the proposal feedback. Start the app with `python app.py --study` to show a study bar (participant ID, task, Start/Finish). It loads four synthetic tasks from `study/tasks.json`. Three of them contain a detail the detector misses on purpose (a lowercase name, a date of birth, a health detail). It assigns the method for T1/T2 by participant number (counterbalanced) and appends one row per task to `study_data/sessions.csv`.
+Added after the proposal feedback. Fifteen fellow students (not on the team) completed two tasks in the app using synthetic prompts: **Task A** (review and correct the detections) and **Task B** (choose a method for two different goals). They then answered a short Google Form questionnaire. No prompts, names or recordings were kept. The tasks, questionnaire and anonymized responses are in the report (Section 2.6, Table 6) and in the supporting materials submitted on CourseLink, not in this repository.
 
-The CSV holds **counts, timings and choices only**: items detected, unticked and added, method used, details still exposed, whether the planted detail was caught, and whether copy and restore were used. Prompt text is never stored.
-
-Put questionnaire answers in `study_data/questionnaire.csv` (columns as in `study/questionnaire_template.csv`), then run `python study/analyze.py` to get `study_data/study_report.md`: task success, planted misses caught, ratings by method, preference, SUS and open answers. `study_data/` is excluded from Git. The protocol, consent text and questionnaires are in the separate User Evaluation Kit document.
+The app also has an optional **study mode** (`python app.py --study`) that logs counts and timings only (never prompt text) to `study_data/`, which is excluded from Git. It was built for the study but was not used for the reported results.
 
 ## How it works
 
@@ -97,7 +104,7 @@ Put questionnaire answers in `study_data/questionnaire.csv` (columns as in `stud
 
 Entities in scope: names, emails, phone numbers, SINs, payment card numbers, postal codes, street addresses, and account/customer/patient/student IDs. Cities are **not** detected automatically (too many false alarms). Users can mark them by hand, and they are listed as a residual risk.
 
-## Results so far (400 synthetic prompts, 1,738 labelled items)
+## Results (400 synthetic prompts, 1,738 labelled items)
 
 **Detection** (threshold 0.4)
 
@@ -108,6 +115,8 @@ Entities in scope: names, emails, phone numbers, SINs, payment card numbers, pos
 | Hybrid | 0.99 | 0.95 | 0.97 | 5.2% | 0 / 70 |
 
 Every remaining hybrid miss is a name (name recall 0.86). It varies by name origin: Anglo-Canadian 0.94, Chinese (romanized) 0.89, Hispanic 0.89, French-Canadian 0.87, Nigerian 0.81, South Asian 0.76.
+
+On the **held-out set** (200 prompts, 630 items) hybrid detection reached precision 1.00, recall 0.88, leakage 12.1%, with no false alarms. All misses were names (recall 0.75), mostly in lists and mailing labels, where spaCy tags a span running from the name into an email and the overlap rule discards the whole span.
 
 **Privacy** (`eval/results/methods_report.md`)
 
@@ -120,12 +129,21 @@ Every remaining hybrid miss is a name (name recall 0.86). It varies by name orig
 
 Leakage is identical because both methods share one detector. The privacy difference lies in what each format reveals.
 
-**Utility**: not run yet; it needs the model on the laptop (see above).
+**Utility** (60 prompts, Llama 3.2 3B, similarity to the answer for the original prompt)
 
-## Next steps
+| | Full redaction | Pseudonymization |
+|---|---|---|
+| Mean similarity | 0.61 | 0.81 |
+| Answers still containing `[REDACTED]` or a placeholder | 30 / 60 | 1 / 60 |
+| Refusals or non-answers (blind-rated subset of 20) | 10 | 1 |
+| Rubric mean, refusals counted as 0 (0–2) | 0.73 | 1.36 |
 
-- Run the user evaluation (confirm ethics with Dr. Dara first).
-- Run the utility test with Ollama, then rate the blind subset with two raters.
-- Improve name recall (`en_core_web_trf`, context rules), then re-check fairness by origin.
-- Threshold sweep: `evaluate.py --threshold` at 0.2–0.8.
-- Heuristic usability walkthrough of the review screen (Phase 5).
+Two raters agreed on 76% of rubric scores (weighted κ = 0.53).
+
+## Future work
+
+- Trim NER spans that run into a pattern match instead of discarding them (fixes most held-out misses).
+- Improve name recall across origins (`en_core_web_trf`, context rules) and report recall by origin.
+- Detect indirect identifiers (cities, dates of birth, health details) and support other languages.
+- Show on each method card what the AI can still infer, as participants requested.
+- Package as a browser extension so prompts are checked where people use AI.
