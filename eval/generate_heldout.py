@@ -8,7 +8,11 @@ generators as eval/generate.py, with a different seed. All data is synthetic.
 """
 import argparse, json, sys
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).parent))
+# Works from eval/ (repository) or from anywhere inside the repository root.
+for _p in (Path(__file__).parent, Path.cwd() / "eval", Path(__file__).parent.parent / "eval"):
+    if (_p / "generate.py").exists():
+        sys.path.insert(0, str(_p))
+        break
 from generate import Gen, render
 
 TEMPLATES = {

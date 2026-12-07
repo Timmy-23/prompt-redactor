@@ -1,6 +1,6 @@
 # Prompt Redactor
 
-CIS*6550 (University of Guelph, Fall 2026) project by Deborah Essien, Derick Akoto Brown and Olaleye Oluwatimilehin, for *Redaction or Pseudonymization? A Privacy–Utility Evaluation of Prompt Sanitization for Generative AI*. A local web app that **warns** when a GenAI prompt contains personal information, lets the user **review** what was found, and then transforms it before the prompt is pasted into ChatGPT, Gemini or Copilot. The project compares two methods:
+CIS*6550 (University of Guelph, Fall 2026) project by Deborah Essien, Derick Akoto Brown and Olaleye Oluwatimilehin, for *Privacy-Preserving Generative AI: Design and Evaluation of a Sensitive Information Detection and Sanitization Tool*. A local web app that **warns** when a GenAI prompt contains personal information, lets the user **review** what was found, and then transforms it before the prompt is pasted into ChatGPT, Gemini or Copilot. The project compares two methods:
 
 | Method | What the AI sees | Restorable? |
 |---|---|---|
@@ -51,7 +51,7 @@ The surrogates look realistic but are chosen so they can never belong to a real 
 ## Run the evaluation
 
 ```bash
-python -m pytest -q                             # unit tests
+python -m pytest -q                             # unit tests (detection, both methods, restore)
 python eval/generate.py --n 400 --seed 6550     # synthetic labelled test set
 python eval/evaluate.py                         # DETECTION: rules vs NER vs hybrid
 python eval/compare_methods.py                  # PRIVACY: what each method leaks and reveals
@@ -77,6 +77,7 @@ This uses a local model through [Ollama](https://ollama.com). The report's resul
 ollama pull llama3.2
 pip install -r requirements-eval.txt            # sentence-transformers, bert-score
 python eval/utility.py --n 60 --model llama3.2:latest
+python eval/utility_stats.py                    # paired Wilcoxon test + bootstrap CI
 ```
 
 For each sampled prompt (an equal number per prompt type), the model answers the original, redacted and pseudonymized versions. The script then measures how similar each answer is to the answer to the original. Pseudonymized answers are scored after the real details are put back. Results are broken down by prompt type, by entity type, and by prompts with two or more people (`utility_report.md`). The script also writes a shuffled, blind `ratings.csv` for rubric ratings on a subset (`eval/RUBRIC.md`). After rating, run `python eval/utility.py --score`. Use `--similarity bertscore` for BERTScore, `--detections gold` to isolate the method from detection errors, and `--methods redact pseudonymize surrogate` to add the extra condition.
